@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { LuHouse, LuPackage, LuPlus, LuUserRound, LuWrench } from 'react-icons/lu';
+import apiService from '../../services/apiService';
 import Support from '../customer/Support';
 import About from '../customer/About';
 import CustomerHome from '../customer/CustomerHome';
@@ -191,20 +192,48 @@ const CustomerDashboard = () => {
     }
   };
 
-  const handleRegisterProduct = (payload) => {
-    const nextProduct = {
-      id: createId('prd'),
-      productName: payload.productName.trim(),
-      brand: payload.brand.trim(),
-      modelNumber: payload.modelNumber.trim(),
-      purchaseDate: payload.purchaseDate,
-      warrantyMonths: Number(payload.warrantyMonths),
-      invoiceName: payload.invoiceName || '',
-    };
+  const handleRegisterProduct = async (payload) => {
+    try {
+      // Create FormData for file upload
+      const formData = new FormData();
+      formData.append('productName', payload.productName.trim());
+      formData.append('brand', payload.brand.trim());
+      formData.append('modelNumber', payload.modelNumber.trim());
+      formData.append('purchaseDate', payload.purchaseDate);
+      formData.append('warrantyMonths', Number(payload.warrantyMonths));
 
-    setProducts((current) => [nextProduct, ...current]);
-    toast.success('Product registered successfully.');
-    closeInlineForm();
+      // Add invoice file if exists
+      if (payload.invoiceName) {
+        const fileInput = document.querySelector('input[type="file"]');
+        if (fileInput && fileInput.files[0]) {
+          formData.append('invoice', fileInput.files[0]);
+        }
+      }
+
+      // Call API to register product
+      const response = await apiService.registerCustomerProduct(formData);
+
+      if (response.success) {
+        const nextProduct = {
+          id: response.data.customerProduct._id,
+          productName: response.data.customerProduct.productName,
+          brand: response.data.customerProduct.brand,
+          modelNumber: response.data.customerProduct.modelNumber,
+          purchaseDate: response.data.customerProduct.purchaseDate,
+          warrantyMonths: response.data.customerProduct.warrantyMonths,
+          warrantyExpireDate: response.data.customerProduct.warrantyExpireDate,
+          invoiceUrl: response.data.customerProduct.invoiceUrl,
+          status: response.data.customerProduct.status,
+        };
+
+        setProducts((current) => [nextProduct, ...current]);
+        toast.success('Product registered successfully.');
+        closeInlineForm();
+      }
+    } catch (error) {
+      console.error('Error registering product:', error);
+      toast.error(error.message || 'Failed to register product');
+    }
   };
 
   const handleRaiseServiceRequest = (payload) => {

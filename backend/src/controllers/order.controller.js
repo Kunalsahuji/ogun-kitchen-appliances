@@ -3,6 +3,8 @@ const AppError = require('../utils/AppError');
 const { successResponse } = require('../utils/response');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const emailUtils = require('../utils/emailUtils');
+const { parsePagination, parseSort, parseSearchFilter } = require('../utils/queryHelper');
 
 exports.createOrder = asyncHandler(async (req, res, next) => {
   const { retailer, customer, items, notes } = req.body;
@@ -20,9 +22,7 @@ exports.createOrder = asyncHandler(async (req, res, next) => {
       return next(new AppError(`Product not found: ${item.product}`, 404));
     }
     if (product.stock < item.quantity) {
-      return next(
-        new AppError(`Insufficient stock for product ${product.name}`, 400)
-      );
+      return next(new AppError(`Insufficient stock for product ${product.name}`, 400));
     }
 
     product.stock -= item.quantity;
@@ -44,6 +44,9 @@ exports.createOrder = asyncHandler(async (req, res, next) => {
     notes,
   });
 
+  await order.populate('customer retailer distributor items.product');
+  await emailUtils.sendOrderConfirmation(order);
+
   successResponse(res, { order }, 201);
 });
 
@@ -60,11 +63,40 @@ exports.getOrders = asyncHandler(async (req, res) => {
     filter.distributor = req.user.id;
   }
 
-  const orders = await Order.find(filter)
-    .populate('retailer customer distributor')
-    .populate('items.product');
+  if (req.query.status) {
+    filter.status = req.query.status;
+  }
+  if (req.query.customer) {
+    filter.customer = req.query.customer;
+  }
+  if (req.query.retailer) {
+    filter.retailer = req.query.retailer;
+  }
 
-  successResponse(res, { orders });
+  const searchFilter = parseSearchFilter(req.query, ['notes', 'status']);
+  const queryFilter = { ...filter, ...searchFilter };
+  const { page, limit, skip } = parsePagination(req.query);
+  const sortBy = parseSort(req.query, '-createdAt');
+
+  const [orders, totalOrders] = await Promise.all([
+    Order.find(queryFilter)
+      .sort(sortBy)
+      .skip(skip)
+      .limit(limit)
+      .populate('retailer customer distributor')
+      .populate('items.product'),
+    Order.countDocuments(queryFilter),
+  ]);
+
+  successResponse(res, {
+    orders,
+    pagination: {
+      page,
+      limit,
+      total: totalOrders,
+      pages: Math.ceil(totalOrders / limit),
+    },
+  });
 });
 
 exports.getOrderById = asyncHandler(async (req, res, next) => {

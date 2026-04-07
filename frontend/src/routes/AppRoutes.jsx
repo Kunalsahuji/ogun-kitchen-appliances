@@ -5,6 +5,8 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import CustomerLogin from '../pages/auth/CustomerLogin';
 import Signup from '../pages/auth/Signup';
 import VerifyOtp from '../pages/auth/VerifyOtp';
+import PhoneLogin from '../pages/auth/PhoneLogin';
+import PhoneRegister from '../pages/auth/PhoneRegister';
 import AdminLogin from '../pages/auth/AdminLogin';
 import SubAdminLogin from '../pages/auth/SubAdminLogin';
 import DistributorLogin from '../pages/auth/DistributorLogin';
@@ -46,6 +48,8 @@ const AppRoutes = () => {
         <Route path="/customer/login" element={<CustomerLogin />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/verify-otp" element={<VerifyOtp />} />
+        <Route path="/phone-login" element={<PhoneLogin />} />
+        <Route path="/phone-register" element={<PhoneRegister />} />
 
         {/* Protected role routes */}
         <Route

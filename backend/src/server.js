@@ -20,3 +20,4 @@ connectDB()
     logger.error('Unable to connect to MongoDB', error);
     process.exit(1);
   });
+ 

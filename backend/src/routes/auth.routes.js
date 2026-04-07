@@ -33,6 +33,23 @@ router.post(
   authController.login
 );
 
+router.post(
+  '/otp/request',
+  [body('email').isEmail().withMessage('Valid email is required')],
+  validateRequest,
+  authController.requestEmailOtp
+);
+
+router.post(
+  '/otp/verify',
+  [
+    body('email').isEmail().withMessage('Valid email is required'),
+    body('otp').isLength({ min: 4, max: 8 }).withMessage('Valid OTP is required'),
+  ],
+  validateRequest,
+  authController.verifyEmailOtp
+);
+
 router.get('/me', protect, authController.getMe);
 
 module.exports = router;

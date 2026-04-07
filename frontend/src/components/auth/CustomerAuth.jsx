@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff, FiLock, FiMail, FiUser } from 'react-icons/fi';
 import toast from 'react-hot-toast';
-import { saveDummyLoginSession } from '../../services/authSession';
+import { authService } from '../../services/authService';
 import { APP_LOGO, APP_NAME, APP_STORAGE_PREFIX } from '../../constants/branding';
 
-const ACCOUNT_STORAGE_KEY = `${APP_STORAGE_PREFIX}CustomerAccounts`;
 const PREFILL_EMAIL_KEY = `${APP_STORAGE_PREFIX}CustomerPrefillEmail`;
 
 const initialLoginForm = {
@@ -18,20 +17,6 @@ const initialSignupForm = {
   name: '',
   email: '',
   password: '',
-};
-
-const readAccounts = () => {
-  try {
-    const raw = localStorage.getItem(ACCOUNT_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const writeAccounts = (accounts) => {
-  localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(accounts));
 };
 
 const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -151,17 +136,19 @@ const CustomerAuth = ({ mode = 'login' }) => {
     setLoginLoading(true);
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-
-      const { dashboardPath, loginData } = saveDummyLoginSession({
-        pathname: location.pathname,
+      const response = await authService.login({
         email: loginForm.email.trim(),
-        rememberMe: loginForm.rememberMe,
+        password: loginForm.password,
       });
 
       console.log('Login Success');
-      toast.success(`Welcome back, ${String(loginData.userName).split(/[ _]/)[0]}!`);
-      navigate(dashboardPath);
+      toast.success(`Welcome back, ${response.data.user.name.split(' ')[0]}!`);
+
+      // Navigate to customer dashboard
+      navigate('/customer/home');
+    } catch (error) {
+      console.error('Login failed:', error);
+      toast.error(error.message || 'Login failed. Please try again.');
     } finally {
       setLoginLoading(false);
     }
@@ -174,37 +161,24 @@ const CustomerAuth = ({ mode = 'login' }) => {
       return;
     }
 
-    const email = signupForm.email.trim().toLowerCase();
-    const accounts = readAccounts();
-
-    if (accounts.some((item) => item.email === email)) {
-      setSignupErrors({ email: 'An account with this email already exists' });
-      toast.error('Email already registered');
-      return;
-    }
-
     setSignupLoading(true);
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      const newAccount = {
-        id: `cust-${Date.now()}`,
+      const response = await authService.register({
         name: signupForm.name.trim(),
-        email,
+        email: signupForm.email.trim(),
         password: signupForm.password,
         role: 'customer',
-        createdAt: new Date().toLocaleString(),
-      };
+      });
 
-      writeAccounts([newAccount, ...accounts]);
-      localStorage.setItem('customerData', JSON.stringify(newAccount));
-      sessionStorage.setItem(PREFILL_EMAIL_KEY, email);
+      console.log('Registration Success');
+      toast.success(`Welcome ${response.data.user.name.split(' ')[0]}! Your account has been created.`);
 
-      toast.success('Account created. Sign in to continue.');
-      switchMode('login');
-      setLoginForm((current) => ({ ...current, email }));
-      setSignupForm(initialSignupForm);
+      // Navigate to customer dashboard
+      navigate('/customer/home');
+    } catch (error) {
+      console.error('Registration failed:', error);
+      toast.error(error.message || 'Registration failed. Please try again.');
     } finally {
       setSignupLoading(false);
     }

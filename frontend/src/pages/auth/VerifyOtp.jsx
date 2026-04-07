@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import OtpInput from '../../components/auth/OtpInput';
+import { authService } from '../../services/authService';
 import { APP_NAME } from '../../constants/branding';
 
 const ROLE_ROUTES = {
@@ -15,9 +16,20 @@ const ROLE_ROUTES = {
 const VerifyOtp = () => {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState('');
   const navigate = useNavigate();
 
-  const loginData = JSON.parse(localStorage.getItem('loginData') || '{}');
+  useEffect(() => {
+    // Get stored phone number
+    const storedPhone = localStorage.getItem('phoneNumber');
+    if (storedPhone) {
+      setPhoneNumber(storedPhone);
+    } else {
+      // No phone number stored, redirect back
+      toast.error('Phone number not found. Please try again.');
+      navigate('/phone-login');
+    }
+  }, [navigate]);
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
@@ -28,69 +40,100 @@ const VerifyOtp = () => {
 
     setLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1200));
+      // Get stored confirmation result
+      const confirmationResultStr = localStorage.getItem('confirmationResult');
+      if (!confirmationResultStr) {
+        throw new Error('OTP session expired. Please try again.');
+      }
 
-      const userData = JSON.parse(localStorage.getItem('loginData') || '{}');
-      const role = userData?.role || 'customer';
+      const confirmationResult = JSON.parse(confirmationResultStr);
 
-      // Mark as logged in & store role at top level
-      const updated = { ...userData, isLoggedIn: true };
-      localStorage.setItem('loginData', JSON.stringify(updated));
-      localStorage.setItem('role', role);
+      // Verify OTP with Firebase
+      const user = await authService.verifyOtp(confirmationResult, otp);
 
-      toast.success('Verified! Redirecting...');
+      // Clear stored data
+      localStorage.removeItem('confirmationResult');
+      localStorage.removeItem('phoneNumber');
 
-      setTimeout(() => {
-        navigate(ROLE_ROUTES[role] || '/customer/login');
-      }, 400);
-    } catch (err) {
-      toast.error('Verification failed. Try again.');
+      // Check if user exists in backend, if not create them
+      try {
+        // Try to find user by phone number
+        const backendUser = await authService.getCurrentUser();
+        if (backendUser) {
+          // User exists, log them in
+          localStorage.setItem('loginData', JSON.stringify({
+            isLoggedIn: true,
+            role: backendUser.data.user.role,
+            email: backendUser.data.user.email,
+            name: backendUser.data.user.name,
+            phone: backendUser.data.user.phone,
+          }));
+          navigate(ROLE_ROUTES[backendUser.data.user.role] || '/customer/home');
+        }
+      } catch (error) {
+        // User doesn't exist in backend, redirect to registration
+        localStorage.setItem('phoneVerified', JSON.stringify({
+          phone: phoneNumber,
+          firebaseUid: user.uid,
+        }));
+        navigate('/phone-register');
+      }
+
+      toast.success('Phone verified successfully!');
+    } catch (error) {
+      console.error('OTP verification failed:', error);
+      toast.error(error.message || 'Invalid OTP. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleResend = async () => {
+    if (!phoneNumber) return;
+
     setLoading(true);
-    await new Promise(r => setTimeout(r, 1000));
-    toast.success('OTP resent to +91 ' + loginData?.phone);
-    setLoading(false);
+    try {
+      const confirmationResult = await authService.sendOtp(phoneNumber);
+      localStorage.setItem('confirmationResult', JSON.stringify(confirmationResult));
+      toast.success('OTP resent successfully!');
+    } catch (error) {
+      console.error('Error resending OTP:', error);
+      toast.error('Failed to resend OTP. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#FBF6F1] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center gap-3 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#A67C52]">
+              <span className="text-2xl">🍳</span>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-[#2c2c2c]">{APP_NAME}</h1>
+              <p className="text-sm text-[#8B7355]">Premium appliance care</p>
+            </div>
+          </div>
+        </div>
 
         {/* Card */}
-        <div className="rounded-2xl border border-black/70 bg-white p-8">
-
-          {/* Header */}
-          <div className="mb-8">
-            <div className="flex items-center gap-2 mb-6">
-              <span className="text-2xl">🍳</span>
-              <span className="text-lg font-bold text-gray-900">{APP_NAME}</span>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-1">Verify OTP</h1>
-            <p className="text-sm text-gray-500">
+        <div className="bg-white rounded-2xl shadow-lg p-8">
+          <div className="text-center mb-6">
+            <h1 className="text-2xl font-bold text-[#2c2c2c] mb-1">Verify OTP</h1>
+            <p className="text-sm text-[#8B7355]">
               Enter the 6-digit code sent to{' '}
-              <span className="font-medium text-gray-700">+91 {loginData?.phone || '——'}</span>
+              <span className="font-medium text-[#2c2c2c]">{phoneNumber || 'your phone'}</span>
             </p>
           </div>
-
-          {/* Role badge */}
-          {loginData?.role && (
-            <div className="mb-5 flex items-center gap-2">
-              <span className="text-xs text-gray-500">Logging in as</span>
-              <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs font-semibold rounded capitalize">
-                {loginData.role}
-              </span>
-            </div>
-          )}
 
           <form onSubmit={handleVerifyOtp} className="space-y-6">
             {/* OTP Input */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-4 text-center">
+              <label className="block text-sm font-medium text-[#2c2c2c] mb-4 text-center">
                 Enter OTP
               </label>
               <div className="flex justify-center">
@@ -102,31 +145,31 @@ const VerifyOtp = () => {
             <button
               type="submit"
               disabled={loading || otp.length !== 6}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-md text-sm transition"
+              className="w-full bg-gradient-to-r from-[#A67C52] to-[#8B5E3C] hover:from-[#8B5E3C] hover:to-[#5C3A21] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl transition-all duration-200"
             >
-              {loading ? 'Verifying...' : 'Verify & Login'}
+              {loading ? 'Verifying...' : 'Verify & Continue'}
             </button>
           </form>
 
           {/* Resend + Back */}
           <div className="mt-6 flex items-center justify-between text-sm">
-            <p className="text-gray-500">
+            <p className="text-[#8B7355]">
               Didn't get code?{' '}
               <button
                 onClick={handleResend}
                 disabled={loading}
-                className="text-indigo-600 hover:underline font-medium disabled:opacity-50"
+                className="text-[#A67C52] hover:text-[#8B5E3C] font-medium disabled:opacity-50 transition-colors"
               >
                 Resend
               </button>
             </p>
-            <Link to="/customer/login" className="text-gray-400 hover:text-gray-600 transition">
+            <Link to="/phone-login" className="text-[#8B7355] hover:text-[#2c2c2c] transition-colors">
               ← Back
             </Link>
           </div>
         </div>
 
-        <p className="text-center text-xs text-gray-400 mt-5">
+        <p className="text-center text-xs text-[#8B7355] mt-6">
           OTP is valid for 10 minutes
         </p>
       </div>

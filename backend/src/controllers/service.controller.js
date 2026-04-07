@@ -2,6 +2,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { successResponse } = require('../utils/response');
 const ServiceRequest = require('../models/ServiceRequest');
+const emailUtils = require('../utils/emailUtils');
+const { parsePagination, parseSort, parseSearchFilter } = require('../utils/queryHelper');
 
 exports.createServiceRequest = asyncHandler(async (req, res, next) => {
   const { product, issue, priority, assignedTo } = req.body;
@@ -13,6 +15,9 @@ exports.createServiceRequest = asyncHandler(async (req, res, next) => {
     priority,
     assignedTo,
   });
+
+  await serviceRequest.populate('customer product');
+  await emailUtils.sendServiceRequestCreated(serviceRequest);
 
   successResponse(res, { serviceRequest }, 201);
 });
@@ -26,11 +31,33 @@ exports.getServiceRequests = asyncHandler(async (req, res) => {
   if (req.user.role === 'distributor' || req.user.role === 'retailer') {
     filter.assignedTo = req.user.id;
   }
+  if (req.query.status) {
+    filter.status = req.query.status;
+  }
 
-  const serviceRequests = await ServiceRequest.find(filter)
-    .populate('customer product assignedTo');
+  const searchFilter = parseSearchFilter(req.query, ['issue', 'priority', 'status']);
+  const queryFilter = { ...filter, ...searchFilter };
+  const { page, limit, skip } = parsePagination(req.query);
+  const sortBy = parseSort(req.query, '-createdAt');
 
-  successResponse(res, { serviceRequests });
+  const [serviceRequests, totalRequests] = await Promise.all([
+    ServiceRequest.find(queryFilter)
+      .sort(sortBy)
+      .skip(skip)
+      .limit(limit)
+      .populate('customer product assignedTo'),
+    ServiceRequest.countDocuments(queryFilter),
+  ]);
+
+  successResponse(res, {
+    serviceRequests,
+    pagination: {
+      page,
+      limit,
+      total: totalRequests,
+      pages: Math.ceil(totalRequests / limit),
+    },
+  });
 });
 
 exports.updateServiceRequest = asyncHandler(async (req, res, next) => {

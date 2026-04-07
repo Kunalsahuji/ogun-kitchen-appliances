@@ -5,7 +5,7 @@ node_modules/
 
 
 # ENVIRONMENT VARIABLES
-
+ogun-kitchen-firebase-adminsdk-fbsvc-b5dcbe4e44.json
 # Environment variables (secrets like API keys, DB URLs, JWT secrets)
 .env
 
